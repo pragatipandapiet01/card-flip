@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Memory Card Flip Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #0f0f1a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', sans-serif;
+      color: #fff;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+      color: #e0d7ff;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #888;
+      margin-bottom: 24px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Scoreboard */
+    .scoreboard {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat {
+      background: #1a1a2e;
+      border: 1px solid #2a2a45;
+      border-radius: 12px;
+      padding: 12px 8px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: #c4b5fd;
+    }
+
+    /* Message */
+    #message {
+      min-height: 28px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #4ade80;
+      margin-bottom: 14px;
+    }
+
+    /* Board */
+    #board {
+      display: grid;
+      grid-template-columns: repeat(4, 80px);
+      gap: 12px;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    /* Card */
+    .card {
+      width: 80px;
+      height: 80px;
+      perspective: 600px;
+      cursor: pointer;
+    }
+
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.4s cubic-bezier(.4,0,.2,1);
+    }
+
+    .card.flipped .card-inner,
+    .card.matched .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      backface-visibility: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Front (hidden side) */
+    .front {
+      background: #1e1e35;
+      border: 1.5px solid #3a3a60;
+      font-size: 22px;
+      color: #3a3a60;
+    }
+
+    .front::after {
+      content: '?';
+      font-size: 26px;
+      font-weight: 700;
+      color: #4a4a80;
+    }
+
+    /* Back (emoji side) */
+    .back {
+      background: #1e1e35;
+      border: 1.5px solid #5b21b6;
+      transform: rotateY(180deg);
+      font-size: 34px;
+    }
+
+    /* Matched card */
+    .card.matched .back {
+      background: #14302a;
+      border-color: #22c55e;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    select, button {
+      padding: 10px 20px;
+      font-size: 14px;
+      border-radius: 10px;
+      border: 1px solid #3a3a60;
+      background: #1a1a2e;
+      color: #ccc;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+      font-family: inherit;
+    }
+
+    select:hover, button:hover {
+      background: #252540;
+      border-color: #7c3aed;
+      color: #fff;
+    }
+
+    button {
+      background: #2e1f5e;
+      border-color: #7c3aed;
+      color: #e0d7ff;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    button:hover {
+      background: #3d2a7a;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🧩 Memory Flip</h1>
+  <p class="subtitle">Match all the pairs to win</p>
+
+  <!-- Scoreboard -->
+  <div class="scoreboard">
+    <div class="stat">
+      <div class="stat-label">Moves</div>
+      <div class="stat-value" id="moves">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Pairs</div>
+      <div class="stat-value" id="pairs">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Best</div>
+      <div class="stat-value" id="best">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Time</div>
+      <div class="stat-value" id="timer">0s</div>
+    </div>
+  </div>
+
+  <!-- Win message -->
+  <div id="message"></div>
+
+  <!-- Game board -->
+  <div id="board"></div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <select id="diff">
+      <option value="4">Easy — 4×4 (16 cards)</option>
+      <option value="3">Small — 3×4 (12 cards)</option>
+    </select>
+    <button id="restart">↺ New Game</button>
+  </div>
+</div>
+
+<script>
+  // --- Emoji pool ---
+  const EMOJIS = [
+    '🦊','🐬','🦁','🐙','🦋','🐸',
+    '🦄','🐨','🌈','🍭','🎸','🎯',
+    '🚀','🌺','⚡','🍕'
+  ];
+
+  // --- State variables ---
+  let flipped = [];
+  let moves = 0;
+  let pairs = 0;
+  let totalPairs = 0;
+  let lock = false;
+  let timer = null;
+  let seconds = 0;
+  let best = null;
+
+  // --- Utility: Shuffle array (Fisher-Yates) ---
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  // --- Timer functions ---
+  function startTimer() {
+    clearInterval(timer);
+    seconds = 0;
+    document.getElementById('timer').textContent = '0s';
+    timer = setInterval(() => {
+      seconds++;
+      document.getElementById('timer').textContent = seconds + 's';
+    }, 1000);
+  }
+
+  function stopTimer() {
+    clearInterval(timer);
+  }
+
+  // --- Start a new game ---
+  function newGame() {
+    const cols = parseInt(document.getElementById('diff').value);
+    const count = cols === 4 ? 16 : 12;
+    totalPairs = count / 2;
+
+    // Pick random emojis and duplicate for pairs
+    const chosen = shuffle([...EMOJIS]).slice(0, totalPairs);
+    const deck = shuffle([...chosen, ...chosen]);
+
+    // Reset state
+    flipped = [];
+    moves = 0;
+    pairs = 0;
+    lock = false;
+
+    document.getElementById('moves').textContent = '0';
+    document.getElementById('pairs').textContent = '0';
+    document.getElementById('message').textContent = '';
+    document.getElementById('board').style.gridTemplateColumns =
+      `repeat(${cols}, 80px)`;
+
+    stopTimer();
+    startTimer();
+
+    // Build the board
+    const board = document.getElementById('board');
+    board.innerHTML = '';
+
+    deck.forEach((emoji) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.dataset.emoji = emoji;
+
+      card.innerHTML = `
+        <div class="card-inner">
+          <div class="face front"></div>
+          <div class="face back">${emoji}</div>
+        </div>
+      `;
+
+      card.addEventListener('click', () => flipCard(card));
+      board.appendChild(card);
+    });
+  }
+
+  // --- Flip a card ---
+  function flipCard(card) {
+    // Ignore if locked, already flipped, or already matched
+    if (lock) return;
+    if (card.classList.contains('flipped')) return;
+    if (card.classList.contains('matched')) return;
+
+    card.classList.add('flipped');
+    flipped.push(card);
+
+    // Check for a pair when two cards are flipped
+    if (flipped.length === 2) {
+      lock = true;
+      moves++;
+      document.getElementById('moves').textContent = moves;
+
+      const [cardA, cardB] = flipped;
+
+      if (cardA.dataset.emoji === cardB.dataset.emoji) {
+        // --- Match found ---
+        cardA.classList.add('matched');
+        cardB.classList.add('matched');
+        pairs++;
+        document.getElementById('pairs').textContent = pairs;
+        flipped = [];
+        lock = false;
+
+        // Check for win
+        if (pairs === totalPairs) {
+          stopTimer();
+          document.getElementById('message').textContent =
+            `🎉 You won in ${moves} moves & ${seconds}s!`;
+
+          if (best === null || moves < best) {
+            best = moves;
+            document.getElementById('best').textContent = best;
+          }
+        }
+
+      } else {
+        // --- No match — flip back after delay ---
+        setTimeout(() => {
+          cardA.classList.remove('flipped');
+          cardB.classList.remove('flipped');
+          flipped = [];
+          lock = false;
+        }, 900);
+      }
+    }
+  }
+
+  // --- Event listeners ---
+  document.getElementById('restart').addEventListener('click', newGame);
+  document.getElementById('diff').addEventListener('change', newGame);
+
+  // --- Start on load ---
+  newGame();
+</script>
+
+</body>
+</html>
